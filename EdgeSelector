@@ -1,0 +1,59 @@
+import FreeCAD as App
+import FreeCADGui as Gui
+import Part
+
+def select_coplanar_edges():
+    # 1. Get the current selection
+    selection = Gui.Selection.getSelectionEx()
+
+    if not selection:
+        print("ERROR: Please select a face first before running the macro.")
+        return
+
+    # Look for the selected face
+    target_face = None
+    obj = selection[0].Object
+
+    for sub in selection[0].SubObjects:
+        if isinstance(sub, Part.Face):
+            target_face = sub
+            break
+
+    if not target_face:
+        print("ERROR: No face found in current selection.")
+        return
+
+    # 2. Extract plane definition from the selected face
+    ref_pos = target_face.CenterOfMass
+    ref_normal = target_face.normalAt(0, 0)
+
+    # 3. Find all edges on the active body/shape that lie on this exact plane
+    shape = obj.Shape
+    coplanar_edge_names = []
+
+    for index, edge in enumerate(shape.Edges):
+        # Sample points along the edge (start, mid, end)
+        p1 = edge.Vertexes[0].Point
+        p2 = edge.Vertexes[-1].Point
+        p_mid = edge.valueAt(edge.Length / 2.0)
+
+        # Calculate perpendicular distance of points to reference plane
+        d1 = abs((p1 - ref_pos).dot(ref_normal))
+        d2 = abs((p2 - ref_pos).dot(ref_normal))
+        d_mid = abs((p_mid - ref_pos).dot(ref_normal))
+
+        # Tolerance check (0.001 mm)
+        if d1 < 1e-3 and d2 < 1e-3 and d_mid < 1e-3:
+            # Format sub-element name for FreeCAD selection engine (e.g., "Edge1")
+            coplanar_edge_names.append(f"Edge{index + 1}")
+
+    # 4. Clear the face selection and select ONLY the matching edges
+    Gui.Selection.clearSelection()
+
+    for edge_name in coplanar_edge_names:
+        Gui.Selection.addSelection(obj, edge_name)
+
+    print(f"SUCCESS: Found and selected {len(coplanar_edge_names)} coplanar edges on the target plane.")
+
+# Execute
+select_coplanar_edges()
